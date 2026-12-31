@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123b63"><title>Comp-Off Manager</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#172033;background:#f3f6fa}*{box-sizing:border-box}body{margin:0}.wrap{max-width:760px;margin:auto;padding:18px}.head{background:#123b63;color:white;padding:22px;border-radius:18px;margin:4px 0 16px}.head h1{margin:0 0 5px;font-size:24px}.muted{color:#657187;font-size:13px}.head .muted{color:#d9e8f6}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}.card,.panel{background:white;border-radius:14px;padding:15px;box-shadow:0 2px 10px #1720330c}.card b{display:block;font-size:21px;margin-top:4px}.panel{margin:12px 0}.panel h2{font-size:18px;margin:0 0 12px}label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}input,select,button{font:inherit;width:100%;padding:11px;border:1px solid #ccd5e0;border-radius:9px;background:white}button{border:0;background:#1769aa;color:white;font-weight:700;margin-top:12px;cursor:pointer}.secondary{background:#e7eef6;color:#123b63}.danger{background:#fff0f0;color:#a32323}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.record{border-top:1px solid #e7ebf0;padding:11px 0}.record strong{display:block}.tag{font-size:12px;border-radius:20px;padding:3px 8px;background:#e6f5eb;color:#17643a}.tag.used{background:#fff0e8;color:#a64c13}.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.small{font-size:12px;color:#657187}.empty{padding:14px;color:#657187;text-align:center}@media(max-width:480px){.cards{grid-template-columns:1fr 1fr}.cards .card:last-child{grid-column:span 2}.grid{grid-template-columns:1fr}}
+@media print{body{background:white}.wrap{max-width:none;padding:0}.head{background:white;color:#111;padding:0}.head .muted{color:#444}.no-print,button{display:none!important}.panel,.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}.cards{grid-template-columns:repeat(3,1fr)}}
+</style></head>
+<body><main class="wrap">
+<header class="head"><h1>Comp-Off Manager</h1><div class="muted">Overtime, compensatory leave and HR register</div></header>
+<section class="cards">
+<div class="card"><span class="muted">Earned</span><b id="earned">0h</b></div>
+<div class="card"><span class="muted">Used</span><b id="used">0h</b></div>
+<div class="card"><span class="muted">Available</span><b id="balance">0h</b></div>
+</section>
+<section class="panel no-print"><h2>Settings</h2><label>Working hours per full leave day</label><input id="dayHours" type="number" min="1" max="24" step="0.5" value="8"><div class="small">Used to convert full/half days into hours for balance calculation.</div><button class="secondary" onclick="saveSettings()">Save setting</button></section>
+<section class="panel no-print"><h2>Add overtime earned</h2>
+<div class="grid"><div><label>Date</label><input id="earnDate" type="date"></div><div><label>Hours earned</label><input id="earnHours" type="number" min="0.25" step="0.25" placeholder="e.g. 2"></div></div>
+<label>Reason / work details</label><input id="earnReason" placeholder="e.g. Month-end work"><button onclick="addEarn()">Add earned comp-off</button></section>
+<section class="panel no-print"><h2>Record compensatory leave taken</h2>
+<div class="grid"><div><label>Leave date</label><input id="leaveDate" type="date"></div><div><label>Leave amount</label><input id="leaveAmount" type="number" min="0.25" step="0.25" placeholder="e.g. 1"></div></div>
+<label>Leave unit</label><select id="leaveUnit"><option value="days">Days</option><option value="hours">Hours</option></select>
+<label>Reason / remarks for HR</label><input id="leaveReason" placeholder="e.g. Personal work"><button onclick="addLeave()">Deduct leave from balance</button>
+<div class="small" id="leavePreview">Enter leave amount to see the deduction.</div></section>
+<section class="panel"><h2>HR comp-off statement</h2><div class="small">Includes every overtime entry and compensatory leave entry, with dates and remarks.</div>
+<div class="actions no-print"><button onclick="window.print()">Print / Save as PDF for HR</button><button class="secondary" onclick="exportCSV()">Export CSV</button></div>
+<div id="records"></div></section>
+<section class="panel no-print"><button class="danger" onclick="clearAll()">Delete all records</button><div class="small">Keep a copy of your CSV/PDF before deleting. Records are stored only in this browser on this device.</div></section>
+</main>
+<script>
+const KEY='compOffManagerHR_v1';
+let data=JSON.parse(localStorage.getItem(KEY)||'{"dayHours":8,"records":[]}');
+const $=id=>document.getElementById(id);
+function today(){return new Date().toISOString().slice(0,10)}
+$('earnDate').value=today();$('leaveDate').value=today();$('dayHours').value=data.dayHours||8;
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function fmt(h){let n=Math.round(h*100)/100;return n+'h'}
+function addEarn(){let h=Number($('earnHours').value);if(!h||h<=0)return alert('Enter valid overtime hours.');data.records.push({type:'earned',date:$('earnDate').value,hours:h,reason:$('earnReason').value.trim()});$('earnHours').value='';$('earnReason').value='';save()}
+function addLeave(){let n=Number($('leaveAmount').value);if(!n||n<=0)return alert('Enter valid leave amount.');let h=$('leaveUnit').value==='days'?n*Number(data.dayHours||8):n;let bal=balance();if(h>bal+0.001)return alert('Not enough comp-off balance. Available: '+fmt(bal));data.records.push({type:'used',date:$('leaveDate').value,hours:h,amount:n,unit:$('leaveUnit').value,reason:$('leaveReason').value.trim()});$('leaveAmount').value='';$('leaveReason').value='';save()}
+function balance(){return data.records.reduce((s,r)=>s+(r.type==='earned'?r.hours:-r.hours),0)}
+function saveSettings(){let v=Number($('dayHours').value);if(v<=0||v>24)return alert('Enter working hours between 1 and 24.');data.dayHours=v;save();alert('Setting saved.')}
+function render(){let e=data.records.filter(r=>r.type==='earned').reduce((s,r)=>s+r.hours,0),u=data.records.filter(r=>r.type==='used').reduce((s,r)=>s+r.hours,0);$('earned').textContent=fmt(e);$('used').textContent=fmt(u);$('balance').textContent=fmt(e-u);$('records').innerHTML=data.records.length?data.records.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>`<div class="record"><span class="tag ${r.type==='used'?'used':''}">${r.type==='earned'?'OVERTIME EARNED':'COMP-OFF USED'}</span><strong>${r.date} — ${r.type==='earned'?'+':'−'}${fmt(r.hours)}</strong><div>${esc(r.reason||'No remarks')}</div>${r.type==='used'?`<div class="small">Entered as ${r.amount} ${r.unit}</div>`:''}</div>`).join(''):'<div class="empty">No records yet. Add overtime or leave above.</div>';let amt=Number($('leaveAmount').value||0);$('leavePreview').textContent=amt>0?'This will deduct '+fmt($('leaveUnit').value==='days'?amt*Number(data.dayHours||8):amt)+' from your balance.':''}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function exportCSV(){let rows=[['Type','Date','Hours','Entered amount','Unit','Reason'],...data.records.map(r=>[r.type,r.date,r.hours,r.amount||'',r.unit||'hours',r.reason||''])];let csv=rows.map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='Comp-Off-HR-Statement.csv';a.click();URL.revokeObjectURL(a.href)}
+function clearAll(){if(confirm('Delete all comp-off records from this browser?')){data={dayHours:Number($('dayHours').value)||8,records:[]};save()}}
+$('leaveAmount').addEventListener('input',render);$('leaveUnit').addEventListener('change',render);render();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script></body></html>
